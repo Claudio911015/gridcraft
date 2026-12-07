@@ -2077,6 +2077,19 @@ name = "gridcraft-pdf"
 version = "0.12.1"
 
 [[package]]
+name = "gridcraft-plugin"
+version = "0.12.1"
+dependencies = [
+ "gridcraft-core",
+ "gridcraft-functions",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "gridcraft-ui-egui"
 version = "0.12.1"
 dependencies = [

@@ -34,6 +34,9 @@ pub const TABLE: &[(&str, Class)] = &[
     ("model", Class::Layer(2)),
     ("calc", Class::Layer(2)),
     ("xlsx", Class::Layer(2)),
+    // Beside `model`, never above it: the plugin host can't read a workbook, so a workbook can't
+    // name the program a plugin starts (docs/plugins.md).
+    ("plugin", Class::Layer(2)),
     ("chart", Class::Layer(3)),
     ("engine", Class::Layer(5)),
     ("ui-egui", Class::Layer(6)),
@@ -261,6 +264,11 @@ mod tests {
         assert!(check(&[c("gridcraft-calc", &[("gridcraft-model", Normal, true)])]).is_empty());
         assert!(!check(&[c("gridcraft-model", &[("gridcraft-calc", Normal, true)])]).is_empty());
         assert!(!check(&[c("gridcraft-calc", &[("gridcraft-xlsx", Normal, true)])]).is_empty());
+        // The plugin host sees functions and values, never a workbook or a file format.
+        assert!(check(&[c("gridcraft-plugin", &[("gridcraft-core", Normal, true), ("gridcraft-functions", Normal, true)])]).is_empty());
+        for workbook_side in ["gridcraft-model", "gridcraft-xlsx", "gridcraft-calc", "gridcraft-engine"] {
+            assert!(!check(&[c("gridcraft-plugin", &[(workbook_side, Normal, true)])]).is_empty(), "{workbook_side}");
+        }
     }
 
     #[test]
