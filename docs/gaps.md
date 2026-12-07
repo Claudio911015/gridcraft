@@ -1,6 +1,6 @@
 # Gaps
 
-> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-10-24 · **Change:** minor (§8: PivotTable Enable show details; earlier: PivotTable Show Details) · **Target:** Microsoft Excel (Microsoft 365)
+> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-07 · **Change:** minor (§21: plugin host for custom worksheet functions) · **Target:** Microsoft Excel (Microsoft 365)
 
 Every known shortfall against Excel, one entry each, ranked by user impact (what blocks someone
 using GridCraft for real work first). This is the work list: pick from the top, check the open
@@ -165,8 +165,13 @@ No alpha blockers: every core workflow passes the [alpha gate](roadmap.md#alpha-
   [hardware-parity.md](hardware-parity.md)
 
 ### 21. Automation and add-ins (F)
-- VBA out of scope (dropped on open, #6); no Office Scripts compatibility; no plugin or custom
-  function API. **Estimate:** 25–40 h plus an owner decision.
+- VBA out of scope (dropped on open, #6); no Office Scripts compatibility.
+- Custom worksheet functions: a plugin is a helper process that serves functions over JSON
+  lines ([plugins.md](plugins.md)), declared by the user in a manifest, never by a workbook.
+  Left: no in-process (XLL-style) add-ins, by design; no plugins on the web; calls are
+  synchronous (a slow one blocks the recalculation until its time limit); a plugin's objects
+  are per process, not per workbook; no plugin-defined commands or ribbon entries.
+  **Estimate:** 10–15 h for asynchronous calls (`#GETTING_DATA` then a recalculation).
 
 ### 22. AI features (F)
 - No in-app assistant, natural-language formulas or Analyze Data; agent control via MCP is
@@ -183,6 +188,7 @@ No alpha blockers: every core workflow passes the [alpha gate](roadmap.md#alpha-
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | §21: custom worksheet functions through plugins, helper processes speaking JSON lines ([plugins.md](plugins.md)) |
 | 2026-10-24 | minor | §8: PivotTable Enable show details: `pivot.options` `enableShowDetails` turns Show Details off for a PivotTable, read and written in XLSX as `enableDrill` |
 | 2026-10-23 | minor | §8: PivotTable Show Details: double-clicking a value cell lists its source records on a new sheet (#2364) |
 | 2026-10-22 | minor | §20: a native window per workbook window, New Window on the same workbook and Arrange All on the desktop; left: Arrange All across monitors, the web's one window, pen pressure (estimate 10–14 h → 5–8 h) |

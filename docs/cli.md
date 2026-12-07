@@ -32,7 +32,12 @@ cargo install --path apps/gridcraft-cli     # or: cargo run -p gridcraft-cli -- 
 | `functions [--json] [--search X] [--category C]` | `gridcraft-cli functions --search lookup` |
 | `mcp [--connect PORT] [--in FILE \| --sample NAME]` | MCP server on stdio ([mcp.md](mcp.md)). |
 | `send <port> <method> [json]` | `gridcraft-cli send 7979 engine.execute '{"command":"home.bold","params":{"range":"A1:C1"}}'` — one control-channel request to a running app (`gridcraft --control 7979`). |
+| `plugin-demo [--prefix NAME]` | The reference plugin, to be named as a manifest's `command` ([plugins.md](plugins.md)). |
 | `version` | Prints `gridcraft-cli <version>`. |
+
+`--plugin FILE.toml` (repeatable, anywhere on the line) adds the worksheet functions of a plugin to
+those declared in the settings folder: `gridcraft-cli eval '=DEMO_ECHO(1)' --plugin demo.toml`
+([plugins.md](plugins.md)).
 
 ## `run`
 

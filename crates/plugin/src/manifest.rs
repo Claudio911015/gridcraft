@@ -130,6 +130,15 @@ mod tests {
         assert_eq!(PluginManifest::from_toml(&toml("p"), Some(dir)).unwrap().command, PathBuf::from("p"));
     }
 
+    /// The manifest shown in `docs/plugins.md` is one this code accepts.
+    #[test]
+    fn the_documented_manifest_parses() {
+        let doc = include_str!("../../../docs/plugins.md");
+        let example = doc.split("```toml\n").nth(1).and_then(|rest| rest.split("```").next()).expect("a toml block in docs/plugins.md");
+        let m = PluginManifest::from_toml(example, None).unwrap();
+        assert_eq!((m.name.as_str(), m.args.as_slice()), ("demo", ["plugin-demo".to_string()].as_slice()));
+    }
+
     #[test]
     fn refuses_bad_manifests() {
         for bad in [
