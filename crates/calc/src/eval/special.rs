@@ -64,6 +64,11 @@ pub fn precedents(wb: &Workbook, sheet: usize, e: &Expr) -> (Vec<Area>, bool) {
             dynamic = true
         }
         Expr::Name(_) | Expr::Struct(_) => dynamic = true,
+        // A volatile plugin function (the constructor of an object the plugin keeps) is evaluated
+        // on every pass, so the object exists again after the plugin restarts.
+        Expr::Call(n, _) if gridcraft_functions::lookup(n).is_some_and(|f| f.volatile && f.category == gridcraft_functions::Category::AddIn) => {
+            dynamic = true
+        }
         Expr::Call(n, _) if gridcraft_functions::lookup(n).is_none() && !is_special(n) => dynamic = true,
         // A range ending in a function's result (`A1:INDEX(B1:B9,n)`) covers the cells between
         // the references inside it, not only those references.

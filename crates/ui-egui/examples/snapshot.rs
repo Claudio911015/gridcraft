@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release -p gridcraft-ui-egui --example snapshot -- [--sample sales] [--in file.xlsx]
 //!  [--size 1440x900] [--scale 2] [--cmd 'id={json}']... [--tab Insert] [--dark] [--language en|es|zh|ja|ko|ru|pt|de|cs|fr|tr]
-//!  [--dialog 'name={json}'] [--hf-edit header|footer] out.png`
+//!  [--dialog 'name={json}'] [--hf-edit header|footer] [--plugin manifest.toml]... out.png`
 
 use gridcraft_engine::Session;
 use gridcraft_ui_egui::SheetApp;
@@ -22,6 +22,7 @@ fn main() {
     let mut dialog: Option<String> = None;
     let mut language: Option<String> = None;
     let mut hf_edit: Option<String> = None;
+    let mut plugins: Vec<std::path::PathBuf> = vec![];
     let mut out = "snapshot.png".to_string();
     let mut i = 0;
     while i < args.len() {
@@ -75,6 +76,10 @@ fn main() {
                 i += 1;
                 language = args.get(i).cloned();
             }
+            "--plugin" => {
+                i += 1;
+                plugins.extend(args.get(i).map(std::path::PathBuf::from));
+            }
             other => out = other.to_string(),
         }
         i += 1;
@@ -82,6 +87,10 @@ fn main() {
     // Catalog the installed fonts first (the app scans in the background from its first frame), so
     // the workbook's fonts are drawn in their own faces, not a substitute.
     let _ = gridcraft_ui_egui::fonts::catalog();
+    // Only the plugins named here (docs/plugins.md), before the workbook opens and calculates.
+    for e in gridcraft_plugin::load(&plugins, false) {
+        eprintln!("{e}");
+    }
     let mut session = Session::new();
     if let Some(p) = &input {
         session.execute("file.open", json!({"path": p})).expect("open");

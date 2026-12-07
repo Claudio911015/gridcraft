@@ -97,11 +97,16 @@ recalculate after it. The contract the reference plugin follows, and that we rec
    handle sees a change.
 2. **A consumer checks the hash** against the object currently under that name. A mismatch is a
    stale handle: answer `#N/A` rather than use another object in silence.
-3. **Constructors are declared `"constructor": true`**, which makes them volatile: they are
-   evaluated again on every recalculation, in particular when a saved workbook is opened or the
-   plugin has been restarted, when the plugin holds no objects yet.
+3. **Constructors are declared `"constructor": true`**, which makes them volatile: like `RAND`,
+   they are evaluated again on every recalculation, in particular when a saved workbook is
+   opened or the plugin has been restarted, when the plugin holds no objects yet.
 4. **Constructors are memoized** by that hash, so re-evaluating one with unchanged inputs
    builds nothing.
+
+The cells that depend on a volatile cell are evaluated on every recalculation too, so each
+consumer of a handle is one call to the plugin per pass. That is tens of microseconds a call for
+a memoized answer; a plugin whose consumers are expensive should cache their results by handle
+and arguments.
 
 Objects are per plugin process, not per workbook: two open workbooks that build different
 objects under one name rebuild them on each other's recalculation. Name objects distinctly.
@@ -167,6 +172,8 @@ with it, until it answers or times out.
 - `crates/plugin`: the manifest, the process host and the JSON codec; empty on `wasm32`.
 - Tests: `crates/plugin/tests/host.rs` (time limit, restart, protocol errors),
   `apps/gridcraft-cli/tests/it/plugin.rs` (formulas, spill, save and reopen).
+- To look at a workbook that uses a plugin: `cargo run -p gridcraft-ui-egui --example snapshot --
+  --in book.xlsx --plugin demo.toml out.png`.
 
 ## Revision history
 

@@ -2336,3 +2336,41 @@ fn external_functions_pass_handles_between_cells() {
     t.set("F1", "=CALC_T_DF(B1)");
     assert_eq!(t.get("F1"), Value::Error(CellError::Value));
 }
+
+/// A volatile external function is evaluated on every pass, like RAND: a plugin's constructors
+/// rebuild their objects without waiting for their inputs to change.
+#[test]
+fn volatile_external_functions_recalculate_every_pass() {
+    use gridcraft_functions::{ExternalCaller, ExternalSpec, register_external};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[derive(Default)]
+    struct Calls(AtomicU32);
+    impl ExternalCaller for Calls {
+        fn call(&self, _: &str, _: &[Value]) -> Value {
+            Value::Number(f64::from(self.0.fetch_add(1, Ordering::SeqCst)))
+        }
+    }
+    let spec = |name: &str, volatile: bool| ExternalSpec {
+        name: name.into(),
+        min_args: 0,
+        max_args: 0,
+        volatile,
+        signature: name.into(),
+        description: "Test function.".into(),
+    };
+    register_external("calc-test-volatile", vec![spec("CALC_T_TICK", true)], Arc::new(Calls::default()));
+    register_external("calc-test-still", vec![spec("CALC_T_ONCE", false)], Arc::new(Calls::default()));
+
+    let mut t = T::new();
+    t.set("A1", "=CALC_T_TICK()");
+    t.set("B1", "=A1+0");
+    t.set("C1", "=CALC_T_ONCE()");
+    let (tick, once) = (t.num("A1"), t.num("C1"));
+    // An unrelated edit: the volatile cell and the cell that reads it move on, the other stays.
+    t.set("Z9", "1");
+    assert!(t.num("A1") > tick);
+    assert_eq!(t.num("B1"), t.num("A1"));
+    assert_eq!(t.num("C1"), once);
+}
