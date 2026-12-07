@@ -3,7 +3,10 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
 fn bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_gridcraft-cli"))
+    let mut c = Command::new(env!("CARGO_BIN_EXE_gridcraft-cli"));
+    // No plugins from the settings folder of whoever runs the tests.
+    c.env("GRIDCRAFT_NO_PREFS", "1");
+    c
 }
 
 fn run(args: &[&str]) -> Output {

@@ -288,6 +288,11 @@ pub fn function_list() -> Vec<Json> {
             v.push(json!({"name": n, "category": c, "signature": sig, "description": d}));
         }
     }
+    // Functions served by plugins, with the plugin they come from.
+    for e in gridcraft_functions::all_external() {
+        let f = e.spec;
+        v.push(json!({"name": f.name, "category": format!("{:?}", f.category), "signature": f.signature, "description": f.description, "plugin": &*e.origin}));
+    }
     v.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     v
 }

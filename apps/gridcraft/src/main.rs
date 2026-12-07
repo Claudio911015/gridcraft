@@ -270,6 +270,7 @@ fn main() -> eframe::Result<()> {
     let mut control_port: Option<u16> = std::env::var("GRIDCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_token: Option<String> = std::env::var("GRIDCRAFT_CONTROL_TOKEN").ok();
     let mut sample: Option<String> = None;
+    let mut plugins: Vec<std::path::PathBuf> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -285,6 +286,10 @@ fn main() -> eframe::Result<()> {
             "--sample" => {
                 i += 1;
                 sample = Some(args.get(i).cloned().unwrap_or_else(|| "sales".into()));
+            }
+            "--plugin" => {
+                i += 1;
+                plugins.extend(args.get(i).map(std::path::PathBuf::from));
             }
             a if a.starts_with("-psn_") => {}
             a => files.push(a.to_string()),
@@ -304,6 +309,12 @@ fn main() -> eframe::Result<()> {
             },
             None => logger.no_file(),
         }
+    }
+    // Plugins (docs/plugins.md) before any workbook opens, so its formulas find their functions.
+    // The settings folder's are skipped with the preferences; one that fails to load is logged.
+    #[cfg(not(target_arch = "wasm32"))]
+    for e in gridcraft_plugin::load(&plugins, prefs_enabled()) {
+        log::warn!("{e}");
     }
     let mut session = Session::new();
     if let Some(s) = &sample

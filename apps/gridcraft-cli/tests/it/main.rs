@@ -2,4 +2,6 @@
 
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod cli;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod plugin;
 mod text_to_columns_quotes;

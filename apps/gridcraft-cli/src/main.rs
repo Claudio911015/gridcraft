@@ -11,8 +11,12 @@
 //! gridcraft-cli functions [--json] [--search X] [--category C]
 //! gridcraft-cli mcp [--connect PORT] [--in FILE | --sample NAME]
 //! gridcraft-cli send <port> <method> [json]
+//! gridcraft-cli plugin-demo [--prefix NAME]
 //! gridcraft-cli version | --version
 //! ```
+//!
+//! `--plugin FILE.toml` (any number, anywhere on the line) adds the worksheet functions of a
+//! plugin to those of the manifests in the settings folder (`docs/plugins.md`).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -49,7 +53,9 @@ const USAGE: &str = "usage:
   gridcraft-cli functions [--json] [--search X] [--category C]
   gridcraft-cli mcp [--connect PORT] [--in FILE | --sample NAME]
   gridcraft-cli send <port> <method> [json]
-  gridcraft-cli version";
+  gridcraft-cli plugin-demo [--prefix NAME]               the reference plugin, for a manifest's `command`
+  gridcraft-cli version
+  --plugin FILE.toml (repeatable) adds a plugin's worksheet functions; see docs/plugins.md";
 
 /// stdout went away. A reader that stopped early (a closed pipe) ends the program quietly; any
 /// other write error is reported.
@@ -61,8 +67,66 @@ fn stdout_failed(e: std::io::Error) -> ! {
     std::process::exit(1);
 }
 
+/// Takes every `--plugin FILE` / `--plugin=FILE` out of the arguments.
+fn take_plugins(args: &mut Vec<String>) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut plugins = Vec::new();
+    let mut kept = Vec::with_capacity(args.len());
+    let mut it = std::mem::take(args).into_iter();
+    while let Some(a) = it.next() {
+        if a == "--plugin" {
+            plugins.push(it.next().ok_or("--plugin needs a manifest file")?.into());
+        } else if let Some(file) = a.strip_prefix("--plugin=") {
+            plugins.push(file.into());
+        } else {
+            kept.push(a);
+        }
+    }
+    *args = kept;
+    Ok(plugins)
+}
+
+/// Sends the plugin host's warnings (a call past its time limit, a plugin that stopped) to
+/// standard error: without them a failed plugin is only an unexplained `#N/A`.
+struct PluginLog;
+
+impl log::Log for PluginLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn && m.target().starts_with("gridcraft_plugin")
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "gridcraft-cli: {}", r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
+/// Starts the plugins of the settings folder (unless `GRIDCRAFT_NO_PREFS` is set) and of
+/// `--plugin`. One that fails to load is reported and skipped.
+fn load_plugins(manifests: &[std::path::PathBuf]) {
+    static LOG: PluginLog = PluginLog;
+    if log::set_logger(&LOG).is_ok() {
+        log::set_max_level(log::LevelFilter::Warn);
+    }
+    for e in gridcraft_plugin::load(manifests, std::env::var_os("GRIDCRAFT_NO_PREFS").is_none()) {
+        eprintln!("gridcraft-cli: {e}");
+    }
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let plugins = match take_plugins(&mut args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("gridcraft-cli: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // Every subcommand that calculates or lists functions.
+    if matches!(args.first().map(String::as_str), Some("info" | "convert" | "eval" | "cat" | "run" | "check" | "functions" | "mcp")) {
+        load_plugins(&plugins);
+    }
     let rest = args.get(1..).unwrap_or_default();
     let r = match args.first().map(String::as_str) {
         Some("--version" | "-V" | "version") => {
@@ -83,6 +147,10 @@ fn main() -> ExitCode {
         Some("functions") => functions(rest),
         Some("mcp") => mcp(rest),
         Some("send") => send(rest),
+        Some("plugin-demo") => {
+            gridcraft_plugin::demo::serve(rest.iter().cloned());
+            Ok(())
+        }
         Some(other) => Err(format!("unknown subcommand `{other}`\n{USAGE}")),
         None => Err(USAGE.to_string()),
     };
@@ -516,7 +584,10 @@ fn functions(args: &[String]) -> Result<(), String> {
         outln!("{sig}");
         let cat = f["category"].as_str().unwrap_or("");
         let desc = f["description"].as_str().unwrap_or("");
-        outln!("    {cat}: {desc}");
+        match f["plugin"].as_str() {
+            Some(plugin) => outln!("    {cat} (plugin {plugin}): {desc}"),
+            None => outln!("    {cat}: {desc}"),
+        }
     }
     eprintln!("{} functions", list.len());
     Ok(())
