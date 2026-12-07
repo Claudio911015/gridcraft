@@ -2274,3 +2274,65 @@ fn loan_schedule_residue_keeps_excels_sign() {
     }
     assert_eq!(t.get("P7"), Value::Text("".into()));
 }
+
+/// External functions (plugins) keep objects outside the workbook: a constructor's cell holds a
+/// handle, and a consumer that takes that cell recalculates after it whenever its inputs change.
+#[test]
+fn external_functions_pass_handles_between_cells() {
+    use gridcraft_functions::{ExternalCaller, ExternalSpec, register_external};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Curves(Mutex<HashMap<String, f64>>);
+    impl ExternalCaller for Curves {
+        fn call(&self, name: &str, args: &[Value]) -> Value {
+            let mut curves = self.0.lock().unwrap();
+            match (name, args) {
+                ("CALC_T_CURVE", [rate]) => match rate.to_number() {
+                    Ok(r) => {
+                        let handle = format!("curve#{:08x}", r.to_bits() >> 32);
+                        curves.insert(handle.clone(), r);
+                        Value::text(handle)
+                    }
+                    Err(e) => Value::Error(e),
+                },
+                ("CALC_T_DF", [handle, t]) => match (handle.as_text().and_then(|h| curves.get(h)), t.to_number()) {
+                    (Some(r), Ok(t)) => Value::Number((-r * t).exp()),
+                    _ => Value::Error(CellError::NA),
+                },
+                _ => Value::Error(CellError::Value),
+            }
+        }
+    }
+    let spec = |name: &str, n: usize, volatile: bool| ExternalSpec {
+        name: name.into(),
+        min_args: n,
+        max_args: n,
+        volatile,
+        signature: name.into(),
+        description: "Test function.".into(),
+    };
+    let refused = register_external("calc-test", vec![spec("CALC_T_CURVE", 1, true), spec("CALC_T_DF", 2, false)], Arc::new(Curves::default()));
+    assert!(refused.is_empty());
+
+    let mut t = T::new();
+    t.set("A1", "0.05");
+    t.set("B1", "=CALC_T_CURVE(A1)");
+    t.set("C1", "=CALC_T_DF(B1,2)");
+    let first = t.get("B1");
+    assert!(first.as_text().is_some_and(|h| h.starts_with("curve#")), "{first:?}");
+    assert_eq!(t.get("C1"), Value::Number((-0.1f64).exp()));
+    // New inputs: the constructor's handle changes and its consumer follows.
+    t.set("A1", "0.10");
+    assert_ne!(t.get("B1"), first);
+    assert_eq!(t.get("C1"), Value::Number((-0.2f64).exp()));
+    // LibreOffice writes add-in calls with the user-defined prefix.
+    t.set("D1", "=_xludf.CALC_T_DF(B1,1)");
+    assert_eq!(t.get("D1"), Value::Number((-0.1f64).exp()));
+    // A handle typed by hand that names nothing is an error, not a stale object.
+    t.set("E1", "=CALC_T_DF(\"curve#deadbeef\",1)");
+    assert_eq!(t.get("E1"), Value::Error(CellError::NA));
+    t.set("F1", "=CALC_T_DF(B1)");
+    assert_eq!(t.get("F1"), Value::Error(CellError::Value));
+}

@@ -285,6 +285,10 @@ impl<'h> Evaluator<'h> {
         if args.len() < spec.min_args || args.len() > spec.max_args {
             return err(CellError::Value);
         }
+        // A volatile external function (a plugin's object constructor) recalculates every pass.
+        if spec.volatile && spec.category == gridcraft_functions::Category::AddIn {
+            self.host.note_volatile();
+        }
         if let Some(kind) = Agg::of(spec.name) {
             return self.aggregate(kind, args);
         }
