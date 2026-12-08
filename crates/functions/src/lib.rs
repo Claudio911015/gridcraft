@@ -81,7 +81,7 @@ pub(crate) mod text;
 pub(crate) mod util;
 
 pub use ets::Timeline;
-pub use external::{ExternalCaller, ExternalSpec, all_external, register_external};
+pub use external::{ExternalCaller, ExternalSpec, all_external, external_generation, register_external, unregister_external};
 pub use stat::{aggregate_values, aggregate_values_k};
 
 /// The numbers `SUM` adds from `args`, in order, with its coercion and error rules: numbers in a

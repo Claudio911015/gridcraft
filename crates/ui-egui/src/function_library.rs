@@ -2,7 +2,7 @@
 //! (shared with Home › Editing), and the Recently Used menu, which lists what the engine's
 //! `formulas.recentlyUsed` returns.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 
 use egui::{Ui, vec2};
 use serde_json::json;
@@ -54,24 +54,32 @@ pub struct FnEntry {
     pub description: String,
 }
 
-/// Every function, sorted by name (built once; the list is static).
+/// Every function, sorted by name. Built once, and again when a plug-in adds or removes
+/// functions: each list is leaked, which a person changing plug-ins bounds.
 pub fn all() -> &'static [FnEntry] {
-    static LIST: OnceLock<Vec<FnEntry>> = OnceLock::new();
-    LIST.get_or_init(|| {
-        let mut list: Vec<FnEntry> = gridcraft_engine::cmd::formulas::function_list()
-            .iter()
-            .filter_map(|f| {
-                Some(FnEntry {
-                    name: f["name"].as_str()?.to_string(),
-                    category: f["category"].as_str().unwrap_or("").to_string(),
-                    description: f["description"].as_str().unwrap_or("").to_string(),
-                })
+    static LIST: Mutex<Option<(u64, &'static [FnEntry])>> = Mutex::new(None);
+    let generation = gridcraft_engine::functions::external_generation();
+    let mut cached = LIST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((g, list)) = *cached
+        && g == generation
+    {
+        return list;
+    }
+    let mut list: Vec<FnEntry> = gridcraft_engine::cmd::formulas::functions()
+        .iter()
+        .filter_map(|f| {
+            Some(FnEntry {
+                name: f["name"].as_str()?.to_string(),
+                category: f["category"].as_str().unwrap_or("").to_string(),
+                description: f["description"].as_str().unwrap_or("").to_string(),
             })
-            .collect();
-        list.sort_by(|a, b| a.name.cmp(&b.name));
-        list.dedup_by(|a, b| a.name == b.name);
-        list
-    })
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    list.dedup_by(|a, b| a.name == b.name);
+    let list: &'static [FnEntry] = list.leak();
+    *cached = Some((generation, list));
+    list
 }
 
 /// The function named `name` (upper case), if the library knows it.

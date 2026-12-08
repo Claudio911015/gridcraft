@@ -3,9 +3,10 @@
 //! registrations and forwards calls, so `functions` stays pure.
 //!
 //! [`FnSpec`] holds `&'static str`s, so a registered function is leaked and lives for the rest
-//! of the process. A name registers once, which bounds the leak by [`MAX_EXTERNAL`] functions.
+//! of the process: registering is something a person does, which bounds the leak.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock, RwLockReadGuard};
 
 use gridcraft_core::{CellError, Value};
@@ -37,6 +38,14 @@ pub struct ExternalSpec {
 type Registry = HashMap<&'static str, (&'static FnSpec, Arc<dyn ExternalCaller>)>;
 
 static REGISTRY: LazyLock<RwLock<Registry>> = LazyLock::new(Default::default);
+
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// A number that changes whenever functions are registered or unregistered: a list built from
+/// the registry is stale once it does.
+pub fn external_generation() -> u64 {
+    GENERATION.load(Ordering::Relaxed)
+}
 
 // An insert is a single call, so a panic can't leave the map half-written: a poisoned lock is usable.
 fn read() -> RwLockReadGuard<'static, Registry> {
@@ -75,7 +84,19 @@ pub fn register_external(specs: Vec<ExternalSpec>, caller: Arc<dyn ExternalCalle
         }));
         registry.insert(spec.name, (spec, caller.clone()));
     }
+    GENERATION.fetch_add(1, Ordering::Relaxed);
     refused
+}
+
+/// Forgets the functions `names`: a formula that calls one is `#NAME?` from its next
+/// calculation. A caller left without functions is dropped.
+pub fn unregister_external(names: &[String]) {
+    let mut registry = REGISTRY.write().unwrap_or_else(PoisonError::into_inner);
+    let removed: Vec<_> = names.iter().filter_map(|n| registry.remove(n.to_ascii_uppercase().as_str())).collect();
+    drop(registry);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+    // Dropping a caller may stop its process: not under the lock.
+    drop(removed);
 }
 
 pub(crate) fn lookup(name: &str) -> Option<&'static FnSpec> {
@@ -145,5 +166,16 @@ mod tests {
         specs.push(spec("EXT_INVERTED", 2, 1));
         assert_eq!(register_external(specs, Arc::new(Echo)).len(), bad.len() + 1);
         assert!(lookup("SUM").is_some_and(|f| f.category != Category::AddIn), "a built-in keeps its name");
+    }
+
+    #[test]
+    fn an_unregistered_function_is_unknown_again() {
+        assert!(register_external(vec![spec("GONE_FN", 0, 0)], Arc::new(Echo)).is_empty());
+        let before = external_generation();
+        unregister_external(&["gone_fn".to_string()]);
+        assert!(lookup("GONE_FN").is_none());
+        assert_ne!(external_generation(), before);
+        // The name is free again.
+        assert!(register_external(vec![spec("GONE_FN", 0, 0)], Arc::new(Echo)).is_empty());
     }
 }

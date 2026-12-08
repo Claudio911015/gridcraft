@@ -251,6 +251,21 @@ fn insert_function(s: &mut Session, p: &Json) -> Result<Json> {
     }
 }
 
+/// [`function_list`], built once and again whenever a plug-in adds or removes functions.
+pub fn functions() -> std::sync::Arc<Vec<Json>> {
+    static LIST: std::sync::Mutex<Option<(u64, std::sync::Arc<Vec<Json>>)>> = std::sync::Mutex::new(None);
+    let generation = gridcraft_functions::external_generation();
+    let mut list = LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match &*list {
+        Some((g, l)) if *g == generation => l.clone(),
+        _ => {
+            let l = std::sync::Arc::new(function_list());
+            *list = Some((generation, l.clone()));
+            l
+        }
+    }
+}
+
 pub fn function_list() -> Vec<Json> {
     let mut v: Vec<Json> = gridcraft_functions::all()
         .iter()

@@ -943,18 +943,11 @@ fn cycle_anchor(ed: &mut crate::editor::EditState) {
 }
 
 fn function_names() -> Vec<String> {
-    static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    NAMES
-        .get_or_init(|| gridcraft_engine::cmd::formulas::function_list().iter().filter_map(|f| f["name"].as_str().map(str::to_string)).collect())
-        .clone()
+    gridcraft_engine::cmd::formulas::functions().iter().filter_map(|f| f["name"].as_str().map(str::to_string)).collect()
 }
 
 fn function_info(name: &str) -> Option<serde_json::Value> {
-    static LIST: std::sync::OnceLock<Vec<serde_json::Value>> = std::sync::OnceLock::new();
-    LIST.get_or_init(gridcraft_engine::cmd::formulas::function_list)
-        .iter()
-        .find(|f| f["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))
-        .cloned()
+    gridcraft_engine::cmd::formulas::functions().iter().find(|f| f["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).cloned()
 }
 
 pub fn function_signature(name: &str) -> Option<String> {

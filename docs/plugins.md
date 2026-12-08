@@ -29,8 +29,10 @@ loads the ones named with `--plugin FILE.json`. The web app has no processes, so
 
 In the desktop app, **Plug-ins › Add Plug-in…** does this for you: choose the plugin's program and
 it is installed as a manifest in that folder and loaded at once. **Loaded Plug-ins** lists each
-plugin with the functions it serves, or the reason it failed. There is no command for adding a
-plugin, so the control channel and agents can't start a program this way.
+plugin with the functions it serves, or the reason it failed, and its **Remove** uninstalls one:
+the manifest is deleted, the process stops and formulas that call its functions become `#NAME?`.
+There is no command for adding or removing a plugin, so the control channel and agents can't
+start a program this way.
 
 **A plugin runs with your permissions and is not sandboxed: install only programs you trust.**
 Only a manifest can name a program, and only you can place one. A workbook can't: the plugin

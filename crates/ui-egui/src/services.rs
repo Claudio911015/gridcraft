@@ -5,6 +5,7 @@ type OpenUrl = Box<dyn Fn(&str)>;
 type CopyHtml = Box<dyn FnMut(&str, &str) -> Result<(), String>>;
 type Download = Box<dyn Fn(&str, &[u8])>;
 type PrintPdf = Box<dyn Fn(&[u8])>;
+type RemovePlugin = Box<dyn Fn(&Plugin) -> Result<(), String>>;
 
 /// Host services the platform shell provides (file pickers, opening URLs).
 #[derive(Default)]
@@ -57,6 +58,8 @@ pub struct Plugins {
     pub loaded: Vec<Plugin>,
     /// Asks the user for a plug-in's program, installs it and loads it. `None`: they cancelled.
     pub add: Box<dyn Fn() -> Option<Plugin>>,
+    /// Uninstalls a plug-in and forgets its functions.
+    pub remove: RemovePlugin,
 }
 
 /// Shared queue of files read asynchronously (browser file picker, drag and drop).

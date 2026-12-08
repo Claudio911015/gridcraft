@@ -280,12 +280,17 @@ fn plugins(dir: std::path::PathBuf) -> Plugins {
     for e in loaded.iter().filter_map(|p| p.1.as_ref().err()) {
         log::warn!("{e}");
     }
+    let removed_from = dir.clone();
     let add = move || {
         let program = rfd::FileDialog::new().set_title("Choose a plug-in's program").pick_file()?;
         let manifest = dir.join(format!("{}.json", program.file_stem()?.to_string_lossy()));
         Some(install_plugin(&program, &manifest))
     };
-    Plugins { loaded, add: Box::new(add) }
+    let remove = move |(name, functions): &Plugin| {
+        gridcraft_engine::functions::unregister_external(functions.as_deref().unwrap_or_default());
+        std::fs::remove_file(removed_from.join(format!("{name}.json"))).map_err(|e| format!("plugin {name}: {e}"))
+    };
+    Plugins { loaded, add: Box::new(add), remove: Box::new(remove) }
 }
 
 fn services() -> Services {

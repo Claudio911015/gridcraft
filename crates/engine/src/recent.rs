@@ -5,9 +5,6 @@
 //! `range.*` command it journals, from any source (the interface, the control channel, MCP or a
 //! script), so the list never depends on the journal, which drops its oldest entries.
 
-use std::collections::HashSet;
-use std::sync::OnceLock;
-
 use crate::cmd::edit::is_formula_input;
 use gridcraft_formula::lexer::{Tok, tokenize};
 use gridcraft_formula::normalize_function_name;
@@ -28,10 +25,7 @@ pub fn defaults() -> Vec<String> {
 
 /// Whether `name` (upper case, without `_xlfn.`) is a function of the catalog.
 fn known(name: &str) -> bool {
-    static NAMES: OnceLock<HashSet<String>> = OnceLock::new();
-    NAMES
-        .get_or_init(|| crate::cmd::formulas::function_list().iter().filter_map(|f| f["name"].as_str().map(str::to_ascii_uppercase)).collect())
-        .contains(name)
+    crate::cmd::formulas::functions().iter().any(|f| f["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))
 }
 
 /// The functions a formula calls, outermost first, known functions only. A formula is what a
