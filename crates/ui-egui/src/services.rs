@@ -14,6 +14,9 @@ pub struct Services {
     /// Desktop: submit the PDF with the chosen settings on a worker.
     pub print_native: Option<printing::Submit>,
     pub pick_open: Option<Box<dyn Fn() -> Option<String>>>,
+    /// Desktop: the user's plug-ins (`docs/plugins.md`). `None` (the web, or no settings folder)
+    /// hides the Plug-ins tab.
+    pub plugins: Option<Plugins>,
     pub pick_save: Option<PickSave>,
     /// Native picture picker (PNG/JPEG), separate from workbook opening.
     pub pick_picture: Option<Box<dyn Fn() -> Option<String>>>,
@@ -44,6 +47,16 @@ pub struct Services {
     /// Web: hand PDF bytes to the browser's print flow directly (no download,
     /// no intermediate file) — opens the system print dialog on that PDF.
     pub print: Option<PrintPdf>,
+}
+
+/// A plug-in: its name, and the functions it serves or why it couldn't be loaded.
+pub type Plugin = (String, Result<Vec<String>, String>);
+
+pub struct Plugins {
+    /// The plug-ins loaded when the app started and the ones added since.
+    pub loaded: Vec<Plugin>,
+    /// Asks the user for a plug-in's program, installs it and loads it. `None`: they cancelled.
+    pub add: Box<dyn Fn() -> Option<Plugin>>,
 }
 
 /// Shared queue of files read asynchronously (browser file picker, drag and drop).

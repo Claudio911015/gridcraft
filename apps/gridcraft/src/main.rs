@@ -37,7 +37,7 @@ use std::rc::Rc;
 
 use gridcraft_engine::Session;
 use gridcraft_ui_egui::doc_windows::DocWindows;
-use gridcraft_ui_egui::{Services, SheetApp};
+use gridcraft_ui_egui::{Plugin, Plugins, Services, SheetApp};
 use serde_json::json;
 
 /// The app, its native window per workbook window, and (macOS) the menu bar and Finder events.
@@ -235,6 +235,57 @@ fn read_clipboard<T>(
         *clipboard = arboard::Clipboard::new().ok();
     }
     read(clipboard.as_mut()?).ok()
+}
+
+/// Loads the plug-in that a manifest declares and names the functions it added.
+fn load_plugin(manifest: &std::path::Path) -> Plugin {
+    let served = || gridcraft_engine::functions::all_external().iter().map(|f| f.name).collect::<std::collections::BTreeSet<_>>();
+    let before = served();
+    let name = manifest.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let functions = gridcraft_plugin::load(manifest).map(|_| served().difference(&before).map(|f| f.to_string()).collect());
+    (name, functions)
+}
+
+/// Installs a plug-in's program as `manifest` and loads it. One that can't be loaded, or adds
+/// no function, doesn't stay installed.
+fn install_plugin(program: &std::path::Path, manifest: &std::path::Path) -> Plugin {
+    let name = manifest.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let failed = |why: &dyn std::fmt::Display| (name.clone(), Err(format!("plugin {name}: {why}")));
+    let Some(command) = program.to_str() else { return failed(&"its path isn't text") };
+    if manifest.exists() {
+        return failed(&"it is already installed");
+    }
+    let dir = manifest.parent().unwrap_or(std::path::Path::new("."));
+    if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(manifest, json!({"command": command}).to_string())) {
+        return failed(&e);
+    }
+    let plugin = load_plugin(manifest);
+    if plugin.1.as_ref().is_ok_and(|functions| !functions.is_empty()) {
+        return plugin;
+    }
+    let _ = std::fs::remove_file(manifest);
+    match plugin.1 {
+        Ok(_) => failed(&"it adds no function (the names it serves are taken)"),
+        Err(e) => (name, Err(e)),
+    }
+}
+
+/// The user's plug-ins (`docs/plugins.md`): the manifests of `dir` are loaded now, and the
+/// Plug-ins tab adds more.
+fn plugins(dir: std::path::PathBuf) -> Plugins {
+    let mut manifests: Vec<std::path::PathBuf> =
+        std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+    manifests.sort();
+    let loaded: Vec<Plugin> = manifests.iter().map(|m| load_plugin(m)).collect();
+    for e in loaded.iter().filter_map(|p| p.1.as_ref().err()) {
+        log::warn!("{e}");
+    }
+    let add = move || {
+        let program = rfd::FileDialog::new().set_title("Choose a plug-in's program").pick_file()?;
+        let manifest = dir.join(format!("{}.json", program.file_stem()?.to_string_lossy()));
+        Some(install_plugin(&program, &manifest))
+    };
+    Plugins { loaded, add: Box::new(add) }
 }
 
 fn services() -> Services {
@@ -579,19 +630,15 @@ fn main() -> eframe::Result<()> {
             None => logger.no_file(),
         }
     }
-    // Plugins before any workbook opens, so its formulas find their functions (docs/plugins.md).
-    if let Some(dir) = config_dir().filter(|_| prefs_enabled()) {
-        for e in gridcraft_plugin::load_dir(&dir.join("plugins")) {
-            log::warn!("{e}");
-        }
-    }
+    // Plug-ins before any workbook opens, so its formulas find their functions.
+    let plugins = config_dir().filter(|_| prefs_enabled()).map(|dir| plugins(dir.join("plugins")));
     let mut session = Session::new();
     if let Some(s) = &sample
         && let Err(e) = session.execute("file.new", json!({"sample": s}))
     {
         log::warn!("sample {s}: {e}");
     }
-    let mut app = SheetApp::new(session, services());
+    let mut app = SheetApp::new(session, Services { plugins, ..services() });
     app.watch_desktop_theme();
     // The updater is a stable-only service: a nightly is installed, replaced and updated by the
     // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
@@ -736,6 +783,26 @@ fn main() -> eframe::Result<()> {
     // second of the two calls a no-op, so a successor's record is never touched.
     nightly_session::finish_once(&session_watch, nightly_notice_shown);
     result
+}
+
+#[cfg(test)]
+mod plugin_install_tests {
+    use super::install_plugin;
+
+    #[test]
+    fn a_program_that_is_not_a_plugin_does_not_stay_installed() {
+        let dir = std::env::temp_dir().join(format!("gridcraft-plugin-install-{}", std::process::id()));
+        let manifest = dir.join("nothing.json");
+        let (name, result) = install_plugin(std::path::Path::new("/nonexistent/gridcraft-no-such-plugin"), &manifest);
+        assert_eq!(name, "nothing");
+        assert!(result.is_err_and(|e| e.contains("can't start")));
+        assert!(!manifest.exists());
+        // A manifest that is already there is never overwritten.
+        std::fs::write(&manifest, "{}").unwrap();
+        assert!(install_plugin(std::path::Path::new("/bin/anything"), &manifest).1.is_err_and(|e| e.contains("already installed")));
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), "{}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

@@ -93,6 +93,7 @@ mod paste_special_dialog;
 mod pivot_pane;
 mod pivot_show_details;
 mod pivot_show_details_menu;
+mod plugins_tab;
 mod popup_dismissal;
 mod protect_password;
 mod protected_cell;

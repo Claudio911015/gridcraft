@@ -27,6 +27,11 @@ The desktop app loads every `*.json` file in the `plugins` folder of its setting
 (`~/.config/gridcraft/plugins` on Linux), unless `GRIDCRAFT_NO_PREFS` is set. `gridcraft-cli`
 loads the ones named with `--plugin FILE.json`. The web app has no processes, so no plugins.
 
+In the desktop app, **Plug-ins › Add Plug-in…** does this for you: choose the plugin's program and
+it is installed as a manifest in that folder and loaded at once. **Loaded Plug-ins** lists each
+plugin with the functions it serves, or the reason it failed. There is no command for adding a
+plugin, so the control channel and agents can't start a program this way.
+
 **A plugin runs with your permissions and is not sandboxed: install only programs you trust.**
 Only a manifest can name a program, and only you can place one. A workbook can't: the plugin
 host can't read workbooks (`cargo xtask layers` forbids it), so opening a file never runs

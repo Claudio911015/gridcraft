@@ -21,6 +21,7 @@ mod galleries;
 mod home;
 mod insert;
 mod page_layout;
+mod plugins;
 mod review;
 mod shortcuts;
 mod title_bar;
@@ -36,6 +37,7 @@ pub use home::FONTS;
 use home::home;
 use insert::{draw, insert};
 use page_layout::page_layout;
+use plugins::plugins;
 use review::review;
 pub(crate) use shortcuts::quick_analysis;
 pub use shortcuts::shortcut;
@@ -70,6 +72,9 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                         file_menu(app, ui);
                     }
                     let mut tabs: Vec<&str> = TABS.to_vec();
+                    if app.services.plugins.is_some() {
+                        tabs.push(plugins::TAB);
+                    }
                     let ctx_tabs = contextual_tabs(app);
                     tabs.extend(ctx_tabs.iter());
                     for tab in tabs {
@@ -154,6 +159,7 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                             "Review" => review(app, ui),
                             "View" => view(app, ui),
                             "Automate" => automate(app, ui),
+                            plugins::TAB if app.services.plugins.is_some() => plugins(app, ui),
                             "Table Design" => table_design(app, ui),
                             "Chart Design" => chart_design(app, ui),
                             crate::paper_view::TAB => crate::paper_view::ribbon_tab(app, ui),
